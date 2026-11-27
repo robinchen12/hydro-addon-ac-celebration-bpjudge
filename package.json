@@ -1,0 +1,11 @@
+{
+  "name": "ac-celebration",
+  "version": "1.1.2",
+  "main": "index.ts",
+  "author": "BlackPanda",
+  "license": "AGPL-3.0",
+  "description": "提交结果弹窗：任何最终状态都弹，按状态给不同图标，并列出逐个测试点的结果",
+  "devDependencies": {
+    "@hydrooj/ui-default": "^4.58.0-beta.10"
+  }
+}

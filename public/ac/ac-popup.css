@@ -1,0 +1,556 @@
+/*!
+ * ac-celebration 结果弹窗 + 记录详情状态区
+ *
+ * 视觉参考 scfstu / 洛谷：白卡、状态色（通过=绿 / 答案错误=红 / 超时=琥珀）、
+ * 大号英文结论 + 中文副标题、数字统计条、逐测试点芯片、圆角胶囊按钮。
+ * 遮罩和卡片全部自绘，不依赖 sweetalert2。
+ */
+
+/* ================================================================ 弹窗 */
+
+.acp-mask {
+  position: fixed;
+  inset: 0;
+  z-index: 100000;
+  display: none;
+  align-items: center;
+  justify-content: center;
+  padding: 24px;
+  background: rgba(15, 23, 42, .42);
+  -webkit-backdrop-filter: blur(6px);
+  backdrop-filter: blur(6px);
+  animation: acp-fade .18s ease;
+}
+.acp-mask.is-on { display: flex; }
+
+.acp-card {
+  /* 由 data-tone 覆盖，默认取「通过」的绿色 */
+  --acp-accent: #059669;
+  --acp-tint: #ecfdf5;
+  --acp-line: #a7f3d0;
+  --acp-ink: #0f172a;
+  position: relative;
+  box-sizing: border-box;
+  width: min(430px, 94vw);
+  max-height: 88vh;
+  overflow: auto;
+  padding-bottom: 16px;
+  border-radius: 16px;
+  background: #fff;
+  box-shadow:
+    0 0 0 1px rgba(15, 23, 42, .05),
+    0 32px 80px -28px rgba(15, 23, 42, .48);
+  text-align: center;
+  animation: acp-pop .32s cubic-bezier(.16, 1, .3, 1);
+}
+.acp-card::-webkit-scrollbar { width: 6px; }
+.acp-card::-webkit-scrollbar-thumb { background: #e2e8f0; border-radius: 99px; }
+
+/* 状态色：ok 通过 / err 答案错误类 / warn 超时超内存类 / muted 忽略取消 */
+.acp-card[data-tone="err"] { --acp-accent: #dc2626; --acp-tint: #fef2f2; --acp-line: #fecaca; }
+.acp-card[data-tone="warn"] { --acp-accent: #d97706; --acp-tint: #fffbeb; --acp-line: #fde68a; }
+.acp-card[data-tone="info"] { --acp-accent: #2563eb; --acp-tint: #eff6ff; --acp-line: #bfdbfe; }
+.acp-card[data-tone="muted"] { --acp-accent: #64748b; --acp-tint: #f8fafc; --acp-line: #e2e8f0; }
+
+.acp-x {
+  position: absolute;
+  top: 10px;
+  right: 10px;
+  z-index: 3;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: 30px;
+  height: 30px;
+  padding: 0;
+  border: 0;
+  border-radius: 50%;
+  background: rgba(255, 255, 255, .72);
+  color: #94a3b8;
+  font-size: 18px;
+  line-height: 1;
+  cursor: pointer;
+  transition: background .15s ease, color .15s ease;
+}
+.acp-x:hover { background: #f1f5f9; color: #0f172a; }
+
+.acp-hero {
+  position: relative;
+  padding: 30px 26px 4px;
+  background: radial-gradient(130% 92% at 50% 0%, var(--acp-tint) 0%, #fff 74%);
+  border-radius: 16px 16px 0 0;
+}
+
+/* 通过时展示的庆祝图：缩小当贴纸用，不再占满整张卡 */
+.acp-visual { margin-bottom: 2px; }
+.acp-img {
+  display: block;
+  width: auto;
+  max-width: 100%;
+  max-height: 190px;
+  margin: 0 auto;
+  border-radius: 12px;
+  filter: drop-shadow(0 14px 24px rgba(5, 150, 105, .16));
+}
+.acp-visual:not(:empty) + .acp-badge {
+  margin-top: -16px;
+  box-shadow:
+    0 0 0 5px #fff,
+    0 12px 24px -12px rgba(15, 23, 42, .35);
+}
+
+.acp-badge {
+  position: relative;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: 56px;
+  height: 56px;
+  margin: 0 auto 12px;
+  border-radius: 18px;
+  background: var(--acp-accent);
+  color: #fff;
+  font-size: 27px;
+  line-height: 1;
+  box-shadow: 0 12px 24px -12px var(--acp-accent);
+}
+.acp-badge svg { width: 30px; height: 30px; display: block; }
+.acp-badge--emoji { background: #fff; box-shadow: inset 0 0 0 1.5px var(--acp-line), 0 12px 24px -16px rgba(15, 23, 42, .4); }
+
+.acp-title {
+  margin: 0;
+  font-size: 26px;
+  font-weight: 800;
+  line-height: 1.15;
+  letter-spacing: -.02em;
+  color: var(--acp-ink);
+}
+.acp-sub {
+  margin: 6px 0 0;
+  font-size: 13.5px;
+  font-weight: 600;
+  line-height: 1.5;
+  color: var(--acp-accent);
+}
+
+/* 统计条：得分 / 测试点 / 用时 / 内存 */
+.acp-stats {
+  display: flex;
+  margin: 20px 22px 0;
+  border: 1px solid #eef2f7;
+  border-radius: 12px;
+  background: #f8fafc;
+  overflow: hidden;
+}
+.acp-stats:empty { display: none; }
+.acp-stat {
+  flex: 1 1 0;
+  min-width: 0;
+  padding: 10px 4px 9px;
+  border-left: 1px solid #eef2f7;
+}
+.acp-stat:first-child { border-left: 0; }
+.acp-stat b {
+  display: block;
+  overflow: hidden;
+  font-size: 15px;
+  font-weight: 700;
+  line-height: 1.2;
+  color: var(--acp-ink);
+  font-variant-numeric: tabular-nums;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.acp-stat span {
+  display: block;
+  margin-top: 2px;
+  font-size: 11px;
+  line-height: 1.2;
+  color: #94a3b8;
+}
+
+/* 逐测试点 */
+.acp-cases {
+  margin: 16px 22px 0;
+  text-align: left;
+}
+.acp-cases:empty { display: none; }
+.acp-cases__title {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  margin-bottom: 8px;
+  font-size: 12px;
+  font-weight: 600;
+  color: #94a3b8;
+}
+.acp-cases__title em {
+  font-style: normal;
+  font-weight: 500;
+  color: #cbd5e1;
+}
+.acp-cases__row {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(62px, 1fr));
+  gap: 7px;
+  max-height: 240px;
+  overflow: auto;
+  padding-right: 2px;
+}
+.acp-cases__row::-webkit-scrollbar { width: 5px; }
+.acp-cases__row::-webkit-scrollbar-thumb { background: #e2e8f0; border-radius: 99px; }
+/* 测试点方块：实心绿/红 + 白色文字，和 scfstu 的 test-result 一致 */
+.acp-case {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  aspect-ratio: 1 / 1;
+  padding: 6px 6px 5px;
+  border-radius: 4px;
+  background: #22c55e;
+  color: #fff;
+  text-align: center;
+  overflow: hidden;
+  box-shadow: 0 1px 2px rgba(15, 23, 42, .12);
+  cursor: default;
+  transition: transform .15s ease, filter .15s ease;
+}
+.acp-case:hover { transform: translateY(-1px); filter: brightness(.96); }
+.acp-case.is-fail { background: #ef4444; box-shadow: 0 0 0 1px #fca5a5, 0 1px 2px rgba(15, 23, 42, .12); }
+.acp-case__no {
+  align-self: flex-start;
+  font-size: 10px;
+  font-style: normal;
+  font-weight: 500;
+  line-height: 1;
+  opacity: .9;
+}
+.acp-case__verdict {
+  flex: 1;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  font-size: 15px;
+  font-weight: 700;
+  line-height: 1;
+  letter-spacing: .04em;
+}
+.acp-case__meta {
+  display: block;
+  overflow: hidden;
+  font-family: ui-monospace, SFMono-Regular, Consolas, "Liberation Mono", monospace;
+  font-size: 9px;
+  line-height: 1.25;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+  opacity: .95;
+}
+.acp-case__err {
+  display: block;
+  margin-top: 3px;
+  padding-top: 3px;
+  border-top: 1px solid rgba(255, 255, 255, .45);
+  overflow: hidden;
+  font-size: 8.5px;
+  line-height: 1.2;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+  opacity: .92;
+}
+
+.acp-actions {
+  display: flex;
+  gap: 10px;
+  margin: 18px 22px 4px;
+}
+.acp-btn {
+  flex: 1 1 0;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  height: 40px;
+  padding: 0 16px;
+  border: 1px solid transparent;
+  border-radius: 10px;
+  font-family: inherit;
+  font-size: 14px;
+  font-weight: 600;
+  line-height: 1;
+  text-decoration: none;
+  cursor: pointer;
+  transition: filter .15s ease, background .15s ease, border-color .15s ease, color .15s ease;
+}
+.acp-btn--primary {
+  background: var(--acp-accent);
+  color: #fff;
+  box-shadow: 0 10px 20px -12px var(--acp-accent);
+}
+.acp-btn--primary:hover { filter: brightness(.94); color: #fff; }
+.acp-btn--ghost {
+  background: #fff;
+  border-color: #e2e8f0;
+  color: #475569;
+}
+.acp-btn--ghost:hover { background: #f8fafc; border-color: #cbd5e1; color: #0f172a; }
+
+/* 自动关闭倒计时条 */
+.acp-timer {
+  position: absolute;
+  left: 0;
+  right: 0;
+  bottom: 0;
+  height: 3px;
+  overflow: hidden;
+  border-radius: 0 0 16px 16px;
+}
+.acp-timer i {
+  display: block;
+  width: 100%;
+  height: 100%;
+  background: var(--acp-accent);
+  opacity: .3;
+  transform-origin: left center;
+  animation: acp-deplete linear forwards;
+}
+.acp-mask.is-paused .acp-timer i { animation-play-state: paused; }
+
+@keyframes acp-fade {
+  from { opacity: 0; }
+  to { opacity: 1; }
+}
+@keyframes acp-pop {
+  from { opacity: 0; transform: translateY(14px) scale(.97); }
+  to { opacity: 1; transform: none; }
+}
+@keyframes acp-deplete {
+  from { transform: scaleX(1); }
+  to { transform: scaleX(0); }
+}
+
+@media (max-width: 600px) {
+  .acp-card { width: 100%; border-radius: 14px; }
+  .acp-hero { padding: 24px 18px 2px; }
+  .acp-title { font-size: 22px; }
+  .acp-stats { margin: 16px 16px 0; }
+  .acp-cases { margin: 14px 16px 0; }
+  .acp-actions { margin: 16px 16px 2px; }
+  .acp-img { max-height: 150px; }
+  .acp-cases__row { grid-template-columns: repeat(auto-fill, minmax(38px, 1fr)); }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .acp-mask, .acp-card, .acp-timer i { animation: none; }
+}
+
+/* 站内暗色（主题只有 rail 做了暗色，这里给弹窗一个兜底） */
+html[data-mantine-color-scheme="dark"] .acp-card {
+  background: #1e293b;
+  color: #e2e8f0;
+  box-shadow: 0 0 0 1px rgba(148, 163, 184, .18), 0 32px 80px -28px #000;
+}
+html[data-mantine-color-scheme="dark"] .acp-hero {
+  background: radial-gradient(130% 92% at 50% 0%, rgba(255, 255, 255, .04) 0%, #1e293b 74%);
+}
+html[data-mantine-color-scheme="dark"] .acp-title { color: #f8fafc; }
+html[data-mantine-color-scheme="dark"] .acp-stats { background: #0f172a; border-color: #334155; }
+html[data-mantine-color-scheme="dark"] .acp-stat { border-left-color: #334155; }
+html[data-mantine-color-scheme="dark"] .acp-stat b { color: #f8fafc; }
+html[data-mantine-color-scheme="dark"] .acp-btn--ghost { background: transparent; border-color: #334155; color: #cbd5e1; }
+
+/* ================================================== 记录详情页状态区 */
+
+#status .acr-hero {
+  --acr-accent: #0284c7;
+  --acr-tint: #f8fafc;
+  --acr-line: #e2e8f0;
+  --acr-ink: #0f172a;
+  display: flex;
+  align-items: center;
+  gap: 16px;
+  margin: 15px 15px 0;
+  padding: 18px 20px;
+  border: 1px solid var(--acr-line);
+  border-radius: 6px;
+  background: linear-gradient(180deg, var(--acr-tint) 0%, #fff 150%);
+}
+#status .acr-hero--pass { --acr-accent: #059669; --acr-tint: #ecfdf5; --acr-line: #a7f3d0; }
+#status .acr-hero--fail { --acr-accent: #dc2626; --acr-tint: #fef2f2; --acr-line: #fecaca; }
+#status .acr-hero--progress { --acr-accent: #d97706; --acr-tint: #fffbeb; --acr-line: #fde68a; }
+#status .acr-hero--ignored,
+#status .acr-hero--pending { --acr-accent: #64748b; --acr-tint: #f8fafc; --acr-line: #e2e8f0; }
+
+#status .acr-hero__badge {
+  display: flex;
+  flex: 0 0 46px;
+  align-items: center;
+  justify-content: center;
+  width: 46px;
+  height: 46px;
+  border-radius: 50%;
+  background: #fff;
+  box-shadow: inset 0 0 0 1px var(--acr-line);
+  font-size: 21px;
+  line-height: 1;
+}
+#status .acr-hero__badge.is-ok {
+  background: var(--acr-accent);
+  color: #fff;
+  font-size: 24px;
+  font-weight: 700;
+  box-shadow: 0 10px 20px -10px rgba(5, 150, 105, .65);
+}
+
+#status .acr-hero__main { flex: 1 1 auto; min-width: 0; }
+#status .acr-hero__line { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
+#status .acr-hero__en {
+  font-size: 20px;
+  font-weight: 800;
+  line-height: 1.2;
+  letter-spacing: -.01em;
+  color: var(--acr-ink);
+}
+#status .acr-hero__cn {
+  padding: 1px 8px;
+  border: 1px solid var(--acr-line);
+  border-radius: 999px;
+  background: rgba(255, 255, 255, .78);
+  color: var(--acr-accent);
+  font-size: 12px;
+  font-weight: 600;
+  line-height: 1.5;
+}
+#status .acr-hero__meta {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px 14px;
+  margin-top: 6px;
+  font-size: 12.5px;
+  color: #64748b;
+}
+#status .acr-hero__meta b {
+  color: #0f172a;
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+}
+#status .acr-hero__bar {
+  width: min(320px, 100%);
+  height: 4px;
+  margin-top: 10px;
+  border-radius: 999px;
+  background: rgba(15, 23, 42, .07);
+  overflow: hidden;
+}
+#status .acr-hero__bar i {
+  display: block;
+  height: 100%;
+  border-radius: inherit;
+  background: var(--acr-accent);
+  transition: width .4s ease;
+}
+
+#status .acr-hero__score {
+  flex: 0 0 auto;
+  padding-left: 18px;
+  border-left: 1px dashed var(--acr-line);
+  text-align: right;
+}
+#status .acr-hero__score b {
+  display: block;
+  font-size: 30px;
+  font-weight: 800;
+  line-height: 1;
+  letter-spacing: -.02em;
+  color: var(--acr-accent);
+  font-variant-numeric: tabular-nums;
+}
+#status .acr-hero__score span {
+  display: block;
+  margin-top: 4px;
+  font-size: 11px;
+  color: #94a3b8;
+}
+
+/* 逐测试点表格 */
+#status .section__body.no-padding {
+  margin-top: 12px;
+  overflow: hidden;
+  border: 1px solid #eef2f7;
+  border-radius: 6px;
+}
+#status .record_detail__table {
+  width: 100%;
+  border-collapse: collapse;
+  font-size: 13px;
+}
+#status .record_detail__table thead th {
+  padding: 9px 14px;
+  border-bottom: 1px solid #e2e8f0;
+  background: #f8fafc;
+  color: #64748b;
+  font-size: 11.5px;
+  font-weight: 600;
+  letter-spacing: .02em;
+  white-space: nowrap;
+}
+#status .record_detail__table tbody td {
+  padding: 8px 14px;
+  border-bottom: 1px solid #f1f5f9;
+  color: #334155;
+  vertical-align: middle;
+}
+#status .record_detail__table tbody tr:last-child td { border-bottom: 0; }
+#status .record_detail__table tbody tr:hover td { background: #f8fafc; }
+#status .record_detail__table tr.subtask td {
+  background: #f8fafc;
+  color: #475569;
+  font-weight: 600;
+}
+#status .record_detail__table .col--case {
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+#status .record_detail__table .col--time,
+#status .record_detail__table .col--memory {
+  color: #475569;
+  font-variant-numeric: tabular-nums;
+  text-align: right;
+  white-space: nowrap;
+}
+#status .record_detail__table .col--status > .record-status--text:not(.float-right) {
+  display: inline-flex;
+  align-items: center;
+  padding: 1px 8px;
+  border-radius: 999px;
+  background: #f1f5f9;
+  color: #475569 !important;
+  font-size: 12px;
+  font-weight: 600;
+  line-height: 1.6;
+}
+#status .record_detail__table .col--status > .record-status--text.pass { background: #e9f9ee; color: #15803d !important; }
+#status .record_detail__table .col--status > .record-status--text.fail { background: #fef2f2; color: #dc2626 !important; }
+#status .record_detail__table .col--status > .record-status--text.progress { background: #fffbeb; color: #b45309 !important; }
+#status .record_detail__table .col--status > .record-status--text.ignored,
+#status .record_detail__table .col--status > .record-status--text.pending { background: #f1f5f9; color: #64748b !important; }
+#status .record_detail__table .message {
+  margin-left: 8px;
+  color: #94a3b8;
+  font-size: 12px;
+}
+
+@media (max-width: 640px) {
+  #status .acr-hero {
+    flex-wrap: wrap;
+    gap: 12px;
+    padding: 14px;
+  }
+  #status .acr-hero__score {
+    padding-left: 0;
+    border-left: 0;
+    text-align: left;
+  }
+  #status .acr-hero__score b { font-size: 24px; }
+  #status .record_detail__table thead th,
+  #status .record_detail__table tbody td { padding: 8px 10px; }
+}

@@ -1,0 +1,22 @@
+{# ==== ac-celebration 插件：结果弹窗的资源（见 installed-plugins.md 第 34 节）
+   题目页（含作业/比赛里的题目页）用它挂记录 socket：这条通道推本题的所有最终记录，
+   真正的「提交」在这里即时弹结果；「运行/自测」那条 rid 会被脚本跳过（自测没有期望输出可比）。
+   放在 partial 里是因为这几个页面共用 problem_detail.html，而 problem_description.html
+   已经被 objective 插件覆盖了，避免两个插件抢同一个文件。 ==== #}
+<link rel="stylesheet" media="all" href="/ac/ac-popup.css?v=ac-celebration-1.2.6">
+<script src="/ac/ac-popup.js?v=ac-celebration-1.2.6"></script>
+
+{% if not owner_udoc %}
+  {% set owner_udoc = udoc %}
+{% endif %}
+{% if tdoc %}
+  {% if tdoc.rule == 'homework' %}
+    {% include "partials/problem_sidebar_homework.html" %}
+    {% include "partials/homework_sidebar.html" %}
+  {% else %}
+    {% include "partials/problem_sidebar_contest.html" %}
+    {% include "partials/contest_sidebar.html" %}
+  {% endif %}
+{% else %}
+  {% include "partials/problem_sidebar_normal.html" %}
+{% endif %}
